@@ -87,6 +87,6 @@ export const SCRAPER_CONFIG = {
   SCREENSHOT_DIR: './screenshots',
 };
 
-// NOTE: LINE_CONFIG, SHEETS_CONFIG は以前ここに定義されていたが、
+// NOTE: SHEETS_CONFIG は以前ここに定義されていたが、
 // 各サービスクラス内で直接定義されているため削除。
 // 設定の一元管理が必要になった場合はここに集約すること。

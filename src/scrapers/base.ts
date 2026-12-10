@@ -1,8 +1,13 @@
 import puppeteer, { Browser, Page } from 'puppeteer';
+import * as fs from 'fs/promises';
+import * as path from 'path';
 import { ScraperConfig, EnvironmentData } from '../types';
 import * as winston from 'winston';
 
 export abstract class BaseScraper {
+  /** デバッグ用スクリーンショットの保存先。.gitignore 対象 */
+  private static readonly SCREENSHOT_DIR = 'screenshots';
+
   protected browser: Browser | null = null;
   protected page: Page | null = null;
   protected config: ScraperConfig;
@@ -36,12 +41,28 @@ export abstract class BaseScraper {
     }
   }
 
+  /**
+   * デバッグ用スクリーンショットを保存する。
+   *
+   * 保存に失敗しても例外を投げない。この関数は失敗時の catch 節から呼ばれるため、
+   * ここで投げると呼び出し元が掴んでいた「本当の失敗原因」が上書きされ、
+   * ログにはスクリーンショットの保存エラーだけが残ってしまう。
+   * また screenshots/ は .gitignore 対象で clone 直後は存在しないため、毎回作成する。
+   */
   protected async takeScreenshot(name: string): Promise<void> {
-    if (this.page) {
+    if (!this.page) {
+      return;
+    }
+
+    try {
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `screenshots/${name}-${timestamp}.png`;
+      const filename = path.join(BaseScraper.SCREENSHOT_DIR, `${name}-${timestamp}.png`);
+      await fs.mkdir(BaseScraper.SCREENSHOT_DIR, { recursive: true });
       await this.page.screenshot({ path: filename, fullPage: true });
       this.logger.info(`Screenshot saved: ${filename}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`スクリーンショット保存に失敗（処理は継続）: ${message}`);
     }
   }
 

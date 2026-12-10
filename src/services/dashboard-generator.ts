@@ -206,6 +206,8 @@ export class DashboardGenerator {
 
             const viewData = {
                 updatedAt: formatJapanese(new Date(), 'yy/MM/dd HH:mm'),
+                // 閲覧時に経過時間を判定するための機械可読な生成時刻（UTC）
+                updatedAtIso: new Date().toISOString(),
                 houses: houses,
                 wateringGuide: wateringGuide,
                 wateringGuideHistory: wateringGuideHistory,
