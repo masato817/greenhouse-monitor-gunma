@@ -19,3 +19,5 @@ console.log(`PROFARM_URL: ${process.env.PROFARM_URL || '(undefined)'}`);
 console.log(`PROFARM_USER: ${mask(process.env.PROFARM_USER)}`);
 console.log(`PROFARM_PASS: ${mask(process.env.PROFARM_PASS)}`);
 console.log(`SPREADSHEET_ID: ${mask(process.env.SPREADSHEET_ID)}`);
+console.log(`GOOGLE_SERVICE_ACCOUNT_JSON: ${mask(process.env.GOOGLE_SERVICE_ACCOUNT_JSON)}`);
+console.log(`GOOGLE_SERVICE_ACCOUNT_KEY: ${process.env.GOOGLE_SERVICE_ACCOUNT_KEY || '(undefined / 既定値 ./credentials/service-account.json を使用)'}`);
