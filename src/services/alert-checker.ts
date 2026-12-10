@@ -1,7 +1,6 @@
 import { EnvironmentData, ThresholdConfig, ThresholdMap } from '../types';
 import { logger, roundTo, resolveHouseName } from '../utils';
 import { GoogleSheetsService } from './sheets';
-import { LineMessagingService } from './line-messaging';
 
 /**
  * アラートチェック結果
@@ -18,29 +17,28 @@ interface AlertResult {
 
 /**
  * アラートチェッカー
- * 閾値マスターに基づいて異常を検出し、LINE通知を送信
+ * 閾値マスターに基づいて異常を検出し、ログとスプレッドシートの「アラート履歴」に記録する。
+ * 外部への通知機能は持たない。
  */
 export class AlertChecker {
   private sheetsService: GoogleSheetsService;
-  private lineService: LineMessagingService;
   private thresholds: ThresholdMap = {};
-  /** Google Sheetsから読み込んだ最終通知時刻（プロセス再起動でも保持） */
+  /** Google Sheetsから読み込んだ最終記録時刻（プロセス再起動でも保持） */
   private lastAlertTimes: Map<string, Date> = new Map();
 
-  // 同一アラートの再通知間隔（分）
+  // 同一アラートの再記録間隔（分）
   private readonly COOLDOWN_MINUTES = 30;
   private readonly ALERT_HISTORY_SHEET = 'アラート履歴';
   private readonly ALERT_HISTORY_HEADERS = ['日時', 'キー', '場所', '項目', '値', '閾値下限', '閾値上限', '種別'];
 
   constructor() {
     this.sheetsService = new GoogleSheetsService();
-    this.lineService = new LineMessagingService();
   }
 
   /**
-   * 環境データをチェックして、異常があればLINE通知を送信
+   * 環境データをチェックして、異常があれば記録する
    */
-  async checkAndNotify(dataList: EnvironmentData[]): Promise<void> {
+  async check(dataList: EnvironmentData[]): Promise<void> {
     logger.info(`Checking ${dataList.length} records for anomalies...`);
 
     // アラート履歴シートから最終通知時刻を復元（プロセス再起動対策）
@@ -66,9 +64,9 @@ export class AlertChecker {
       }
     }
 
-    // 異常がある場合のみLINE通知
+    // 異常がある場合のみ記録
     if (allAlerts.length > 0) {
-      await this.sendAlertNotification(allAlerts);
+      await this.recordAlerts(allAlerts);
     } else {
       logger.info('異常は検出されませんでした');
     }
@@ -177,9 +175,9 @@ export class AlertChecker {
   }
 
   /**
-   * LINE通知を送信（クールダウン機能付き）
+   * 検出した異常を記録する（クールダウン機能付き）
    */
-  private async sendAlertNotification(alerts: AlertResult[]): Promise<void> {
+  private async recordAlerts(alerts: AlertResult[]): Promise<void> {
     const now = new Date();
     const alertsToSend: AlertResult[] = [];
 
@@ -201,27 +199,25 @@ export class AlertChecker {
     }
 
     if (alertsToSend.length === 0) {
-      logger.info('全てのアラートがクールダウン中のため、通知をスキップしました');
+      logger.info('全てのアラートがクールダウン中のため、記録をスキップしました');
       return;
     }
 
-    // メッセージを構築
-    const message = this.buildAlertMessage(alertsToSend);
-    
-    try {
-      await this.lineService.send(message);
-      logger.info(`${alertsToSend.length}件の異常をLINE通知しました`);
+    // 異常の内容をログに残す（外部通知の代わり）
+    logger.warn(this.buildAlertMessage(alertsToSend));
 
-      // 通知履歴をGoogle Sheetsに記録（クールダウン永続化）
+    try {
+      // 記録をGoogle Sheetsに保存（クールダウン永続化）
       await this.saveAlertHistory(alertsToSend, now);
+      logger.info(`${alertsToSend.length}件の異常をアラート履歴に記録しました`);
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
-      logger.error(`LINE通知の送信に失敗しました: ${errorMsg}`);
+      logger.error(`アラート履歴の記録に失敗しました: ${errorMsg}`);
     }
   }
 
   /**
-   * Google Sheetsのアラート履歴から最終通知時刻を復元
+   * Google Sheetsのアラート履歴から最終記録時刻を復元
    * --scrapeモード（毎回プロセス終了）でもクールダウンが機能する
    */
   private async loadLastAlertTimes(): Promise<void> {
@@ -310,9 +306,6 @@ export class AlertChecker {
       lines.push(`　基準値: ${alert.thresholdMin}〜${alert.thresholdMax}`);
       lines.push('');
     }
-
-    lines.push('📊 詳細はダッシュボードで確認');
-    lines.push('https://sangrace.github.io/greenhouse-monitor/');
 
     return lines.join('\n');
   }

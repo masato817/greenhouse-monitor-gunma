@@ -2,7 +2,6 @@ import cron from 'node-cron';
 import { ProfinderScraper } from './scrapers/profinder';
 import { ProfarmScraper } from './scrapers/profarm';
 import { GoogleSheetsService } from './services/sheets';
-import { LineMessagingService } from './services/line-messaging';
 import { AlertChecker } from './services/alert-checker';
 import { DashboardGenerator } from './services/dashboard-generator';
 import { GunmaDashboardGenerator } from './services/gunma-dashboard';
@@ -98,18 +97,10 @@ async function main(): Promise<RunResult> {
 
   // データが取得できなかった場合
   if (allData.length === 0) {
-    logger.error('データが取得できませんでした');
+    logger.error('データが取得できませんでした。スプレッドシートからの補完を試みます。');
     // スクレイピングが1件も取れないのは本来の仕事をしていない状態なので致命扱い。
     // ただしここでは止めず、ダッシュボードを古いままにしないようSheetsからの補完を試みる。
     result.fatal.push('スクレイピングで1件もデータを取得できなかった');
-
-    const lineService = new LineMessagingService();
-    try {
-      await lineService.send('\n⚠️ データ取得エラー\nスクレイピングでデータを取得できませんでした。スプレッドシートからの補完を試みます。');
-    } catch (e) {
-      logger.error(`LINE通知エラー: ${e}`);
-      result.warnings.push(`LINE通知失敗: ${toMessage(e)}`);
-    }
   }
 
   // Google Sheetsに保存 & 最新データ取得 (農場別振分け)
@@ -192,15 +183,15 @@ async function main(): Promise<RunResult> {
   // 異常値チェック
   try {
     const alertChecker = new AlertChecker();
-    await alertChecker.checkAndNotify(allData);
+    await alertChecker.check(allData);
   } catch (error) {
     const errorMessage = toMessage(error);
     logger.error(`異常値チェックエラー: ${errorMessage}`);
     result.warnings.push(`異常値チェック失敗: ${errorMessage}`);
   }
 
-  // 注: 定期レポートは廃止。異常時のみAlertCheckerからLINE通知を送信。
-  // 詳細はダッシュボード（GitHub Pages）で確認可能。
+  // 注: 外部への通知機能は持たない。検出した異常はログとスプレッドシートの
+  // 「アラート履歴」に記録し、内容はダッシュボードで確認する。
 
   if (result.warnings.length > 0) {
     logger.warn(`警告 ${result.warnings.length}件: ${result.warnings.join(' / ')}`);

@@ -36,7 +36,7 @@ jobs:
         PROFARM_USER: ${{ secrets.PROFARM_USER }}
         PROFARM_PASS: ${{ secrets.PROFARM_PASS }}
         HEADLESS: true
-        # Google Sheets/LINE関連は今回は省略（必要ならSecrets追加）
+        # Google Sheets関連は今回は省略（必要ならSecrets追加）
         TZ: 'Asia/Tokyo'
       run: npm run scrape
 
