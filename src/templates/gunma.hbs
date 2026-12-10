@@ -29,7 +29,8 @@
         <header class="mb-1">
             <div class="flex justify-between items-end pb-1">
                 <div class="flex items-center gap-3">
-                    <p class="text-xs text-gray-600 font-mono">最終 {{updatedAt}}</p>
+                    <p id="last-updated" class="text-xs text-gray-600 font-mono"
+                        data-updated-at="{{updatedAtIso}}">最終 {{updatedAt}}<span id="last-updated-note"></span></p>
                     <a href="./index.html" class="text-xs text-blue-600 hover:underline"
                         onclick="try{localStorage.setItem('greenhouse-dashboard-farm','shizuoka');}catch(e){}">▶ 静岡</a>
                 </div>
@@ -399,6 +400,49 @@
         try {
             localStorage.setItem('greenhouse-dashboard-farm', 'gunma');
         } catch (e) { /* noop */ }
+    </script>
+    <script>
+        // 最終更新からの経過時間を表示し、古くなったら色で知らせる。
+        // 生成時ではなく閲覧時のブラウザ時刻で判定するため、更新が止まったまま
+        // 何ヶ月も放置されたページでも「停止」として表示される。
+        (function () {
+            var WARN_MINUTES = 30;   // 10分間隔の3回分。これを超えたら遅延
+            var STOP_MINUTES = 180;  // これを超えたら更新停止とみなす
+
+            var el = document.getElementById('last-updated');
+            var note = document.getElementById('last-updated-note');
+            if (!el || !note) return;
+
+            var updated = new Date(el.getAttribute('data-updated-at') || '');
+            if (isNaN(updated.getTime())) return;
+
+            function elapsedText(minutes) {
+                if (minutes < 60) return Math.floor(minutes) + '分前';
+                if (minutes < 60 * 24) return Math.floor(minutes / 60) + '時間前';
+                return Math.floor(minutes / (60 * 24)) + '日前';
+            }
+
+            function render() {
+                var minutes = (Date.now() - updated.getTime()) / 60000;
+
+                if (minutes >= STOP_MINUTES) {
+                    el.style.color = '#dc2626';   // red-600
+                    el.style.fontWeight = '700';
+                    note.textContent = ' \u26A0 \u66F4\u65B0\u505C\u6B62 ' + elapsedText(minutes);
+                } else if (minutes >= WARN_MINUTES) {
+                    el.style.color = '#d97706';   // amber-600
+                    el.style.fontWeight = '700';
+                    note.textContent = ' \u66F4\u65B0\u9045\u5EF6 ' + elapsedText(minutes);
+                } else {
+                    el.style.color = '';          // 通常時はクラスの色に戻す
+                    el.style.fontWeight = '';
+                    note.textContent = '';
+                }
+            }
+
+            render();
+            setInterval(render, 60000);
+        })();
     </script>
 </body>
 
