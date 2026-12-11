@@ -6,7 +6,7 @@ import { AlertChecker } from './services/alert-checker';
 import { DashboardGenerator } from './services/dashboard-generator';
 import { GunmaDashboardGenerator } from './services/gunma-dashboard';
 import { EnvironmentData } from './types';
-import { logger, getEnv } from './utils';
+import { logger, getEnv, resolveFarm, Farm } from './utils';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -111,12 +111,27 @@ async function main(): Promise<RunResult> {
 
   try {
     const sheetsService = new GoogleSheetsService();
-    await sheetsService.saveEnvironmentData(allData);
+
+    // 保存の失敗でダッシュボード更新まで巻き添えにしないよう、工程ごとに切り分ける。
+    // 取得済みデータが記録されないのは変わらず致命扱いだが、画面の更新は続行する。
+    try {
+      await sheetsService.saveEnvironmentData(allData);
+    } catch (error) {
+      const errorMessage = toMessage(error);
+      logger.error(`Sheetsへの保存に失敗: ${errorMessage}`);
+      result.fatal.push(`Google Sheetsへの保存に失敗: ${errorMessage}`);
+    }
 
     // 農場別に最新データを取得（ダッシュボード表示用）
-    shizuokaData = await sheetsService.getLatestData('静岡');
-    gunmaData = await sheetsService.getLatestData('群馬');
-    logger.info(`ダッシュボード生成用データ: 静岡 ${shizuokaData.length}件, 群馬 ${gunmaData.length}件`);
+    try {
+      shizuokaData = await sheetsService.getLatestData('静岡');
+      gunmaData = await sheetsService.getLatestData('群馬');
+      logger.info(`ダッシュボード生成用データ: 静岡 ${shizuokaData.length}件, 群馬 ${gunmaData.length}件`);
+    } catch (error) {
+      const errorMessage = toMessage(error);
+      logger.error(`Sheetsからの最新データ取得に失敗: ${errorMessage}`);
+      result.warnings.push(`Sheetsからの最新データ取得失敗: ${errorMessage}`);
+    }
 
     // 静岡用: 1週間分の履歴を取得（異常期間分析・潅水目安で利用）
     try {
@@ -136,10 +151,28 @@ async function main(): Promise<RunResult> {
       result.warnings.push(`群馬の履歴取得失敗: ${toMessage(e)}`);
     }
   } catch (error) {
-    // 保存にも読み出しにも失敗した状態。取得済みデータが記録されず失われるため致命扱い。
+    // GoogleSheetsService の生成自体に失敗した状態（認証情報が無い等）。
     const errorMessage = toMessage(error);
     logger.error(`Sheets処理エラー: ${errorMessage}`);
     result.fatal.push(`Google Sheetsの処理に失敗: ${errorMessage}`);
+  }
+
+  // Sheetsから最新データを読めなかった農場は、いま取得したデータでダッシュボードを作る。
+  // Sheetsが落ちていても画面だけは最新の値に保つための代替経路。
+  for (const farm of ['静岡', '群馬'] as Farm[]) {
+    const fromSheets = farm === '静岡' ? shizuokaData : gunmaData;
+    if (fromSheets.length > 0) continue;
+
+    const scraped = allData.filter(d => resolveFarm(d) === farm);
+    if (scraped.length === 0) continue;
+
+    if (farm === '静岡') {
+      shizuokaData = scraped;
+    } else {
+      gunmaData = scraped;
+    }
+    logger.warn(`${farm}: Sheetsから最新データを読めないため、取得した${scraped.length}件でダッシュボードを生成します`);
+    result.warnings.push(`${farm}はSheetsを経由せず取得データでダッシュボードを生成した`);
   }
 
   // 静岡ダッシュボード生成 (index.html): 既存のリッチ版
