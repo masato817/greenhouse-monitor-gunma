@@ -182,7 +182,13 @@ export class DashboardGenerator {
                     dailyTotalSolar = houses.house1.accumulatedSolarRadiation;
                 }
 
-                await sheetsService.saveWateringGuide('静岡', dateStr, marks, dailyTotalSolar);
+                // 潅水目安の記録に失敗しても、ダッシュボードの生成は続ける。
+                // Sheetsが書けない状態でも画面だけは最新の値に保つため。
+                try {
+                    await sheetsService.saveWateringGuide('静岡', dateStr, marks, dailyTotalSolar);
+                } catch (e) {
+                    logger.warn(`潅水目安履歴（静岡）の保存に失敗（ダッシュボード生成は継続）: ${e}`);
+                }
             }
 
             // 過去7日分の履歴を読み込み (静岡)
