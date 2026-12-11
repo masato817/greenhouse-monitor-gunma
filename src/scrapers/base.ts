@@ -21,15 +21,21 @@ export abstract class BaseScraper {
   async initialize(): Promise<void> {
     this.logger.info('Initializing browser...');
     this.browser = await puppeteer.launch({
-      headless: this.config.headless !== false ? 'new' : false, // Default to true (new mode)
+      // Puppeteer v22 以降は true が新ヘッドレスを指す（v23 で 'new' は削除された）
+      headless: this.config.headless !== false,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
     });
     this.page = await this.browser.newPage();
     // Set viewport to a reasonable size
     await this.page.setViewport({ width: 1280, height: 800 });
 
-    // Set User-Agent to avoid detection
-    await this.page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+    // 既定のUAには HeadlessChrome が含まれボット判定されるため、通常のWindows版Chromeを名乗る。
+    // バージョンは同梱Chromeから取得し、Puppeteerを上げたときに自動で追従させる。
+    const browserVersion = await this.browser.version(); // 例: "HeadlessChrome/148.0.7778.97"
+    const chromeMajor = browserVersion.match(/Chrome\/(\d+)/)?.[1] ?? '148';
+    await this.page.setUserAgent(
+      `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor}.0.0.0 Safari/537.36`
+    );
   }
 
   async close(): Promise<void> {
