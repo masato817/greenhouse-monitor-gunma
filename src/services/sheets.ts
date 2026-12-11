@@ -1,5 +1,6 @@
 import { google, sheets_v4 } from 'googleapis';
 import { GoogleAuth } from 'google-auth-library';
+import { existsSync } from 'fs';
 import { EnvironmentData, WateringGuideMark, WateringGuideHistory, ThresholdConfig, ThresholdMap } from '../types';
 import { logger, getEnvOrThrow, getEnv, formatJapanese, Farm, ALL_FARMS, resolveFarm } from '../utils';
 
@@ -53,15 +54,80 @@ export class GoogleSheetsService {
 
 
 
+  private static readonly SCOPES = ['https://www.googleapis.com/auth/spreadsheets'];
+
   constructor() {
     this.spreadsheetId = getEnvOrThrow('SPREADSHEET_ID');
-    const keyFile = getEnv('GOOGLE_SERVICE_ACCOUNT_KEY', './credentials/service-account.json');
-
-    this.auth = new google.auth.GoogleAuth({
-      keyFile: keyFile,
-      scopes: ['https://www.googleapis.com/auth/spreadsheets'],
-    });
+    this.auth = GoogleSheetsService.createAuth();
     this.sheets = google.sheets({ version: 'v4', auth: this.auth });
+  }
+
+  /**
+   * サービスアカウント認証を組み立てる。
+   *
+   * 優先順:
+   *   1. GOOGLE_SERVICE_ACCOUNT_JSON  鍵のJSONそのもの、またはそれをBase64化した文字列
+   *   2. GOOGLE_SERVICE_ACCOUNT_KEY   鍵ファイルへのパス（既定: ./credentials/service-account.json）
+   *
+   * 1を用意したのは、GitHub Actions・コンテナ・VPS のように、リポジトリへ鍵ファイルを
+   * 置けない／置きたくない環境のため。credentials/ は .gitignore 対象で clone 直後には
+   * 存在しないので、パス指定だけでは新しい実行環境へ移せなかった。
+   * 2は既存のPC運用をそのまま動かし続けるために残している。
+   */
+  private static createAuth(): GoogleAuth {
+    const inlineJson = getEnv('GOOGLE_SERVICE_ACCOUNT_JSON', '').trim();
+
+    if (inlineJson) {
+      const credentials = GoogleSheetsService.parseServiceAccountJson(inlineJson);
+      logger.info(`Google Sheets 認証: GOOGLE_SERVICE_ACCOUNT_JSON (${credentials.client_email})`);
+      return new google.auth.GoogleAuth({ credentials, scopes: GoogleSheetsService.SCOPES });
+    }
+
+    const keyFile = getEnv('GOOGLE_SERVICE_ACCOUNT_KEY', './credentials/service-account.json');
+    if (!existsSync(keyFile)) {
+      throw new Error(
+        `サービスアカウントの鍵ファイルが見つかりません: ${keyFile}\n` +
+        '鍵ファイルを置けない環境では、鍵のJSON（またはそれをBase64化した文字列）を ' +
+        '環境変数 GOOGLE_SERVICE_ACCOUNT_JSON に設定してください。'
+      );
+    }
+
+    logger.info(`Google Sheets 認証: ${keyFile}`);
+    return new google.auth.GoogleAuth({ keyFile, scopes: GoogleSheetsService.SCOPES });
+  }
+
+  /**
+   * 鍵のJSON文字列、またはBase64化された同JSONを読み取る。
+   *
+   * サービスアカウントの鍵は private_key に改行を含むため、.env へ直接書けないことが多い。
+   * そのためBase64も受け付ける。Buffer.from(..., 'base64') は不正な文字を黙って捨てるので、
+   * Base64として正しかったかどうかは後続の JSON.parse で判断する。
+   */
+  private static parseServiceAccountJson(raw: string): { client_email: string; private_key: string } {
+    const text = raw.startsWith('{')
+      ? raw
+      : Buffer.from(raw, 'base64').toString('utf-8').trim();
+
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(
+        'GOOGLE_SERVICE_ACCOUNT_JSON を JSON として解釈できませんでした。' +
+        '鍵ファイルの中身をそのまま、またはそれをBase64化した文字列を設定してください。'
+      );
+    }
+
+    const clientEmail = parsed.client_email;
+    const privateKey = parsed.private_key;
+    if (typeof clientEmail !== 'string' || typeof privateKey !== 'string') {
+      throw new Error(
+        'GOOGLE_SERVICE_ACCOUNT_JSON に client_email または private_key がありません。' +
+        'サービスアカウントの鍵ファイルの内容か確認してください。'
+      );
+    }
+
+    return { client_email: clientEmail, private_key: privateKey };
   }
 
   /** Sheets APIクライアントを外部から参照する（AlertChecker等で使用） */

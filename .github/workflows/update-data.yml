@@ -35,8 +35,12 @@ jobs:
         PROFARM_URL: ${{ secrets.PROFARM_URL }}
         PROFARM_USER: ${{ secrets.PROFARM_USER }}
         PROFARM_PASS: ${{ secrets.PROFARM_PASS }}
+        PROFARM_REALTIME_URL: ${{ secrets.PROFARM_REALTIME_URL }}
         HEADLESS: true
-        # Google Sheets関連は今回は省略（必要ならSecrets追加）
+        # Google Sheets: Actions には鍵ファイルを置けないため、鍵JSON（またはそのBase64）を
+        # Secrets の GOOGLE_SERVICE_ACCOUNT_JSON に登録して渡す
+        SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+        GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         TZ: 'Asia/Tokyo'
       run: npm run scrape
 
