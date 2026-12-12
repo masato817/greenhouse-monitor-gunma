@@ -205,3 +205,53 @@ export function getEnvOrThrow(key: string): string {
 export function getEnv(key: string, defaultValue: string): string {
   return process.env[key] || defaultValue;
 }
+
+/**
+ * "06:45" や ISO 日時文字列を「0時からの経過分」に変換する。
+ * センサー故障時にプロファインダーが返す "--:--" のように
+ * 数値として読めない値は null を返す（NaN を返すと以降の計算すべてが
+ * NaN に伝播し、画面に "NaN:NaN" と表示されてしまうため）。
+ */
+export function parseTimeToMinutes(str: string | undefined | null): number | null {
+  if (!str) return null;
+
+  let timeStr = str;
+  if (str.length > 10) {
+    // "2026-12-12T06:45:00" のような長い文字列からは時刻部分だけを抜き出す
+    const match = str.match(/(\d{1,2}:\d{2})/);
+    if (match) {
+      timeStr = match[1];
+    } else {
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) {
+        timeStr = `${d.getHours()}:${d.getMinutes()}`;
+      }
+    }
+  }
+
+  const parts = timeStr.split(':');
+  if (parts.length < 2) return null;
+
+  const hours = parseInt(parts[0], 10);
+  const minutes = parseInt(parts[1], 10);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+
+  return hours * 60 + minutes;
+}
+
+/** 日の出・日の入りの両方が時刻として読める棟データかを判定する */
+export function hasValidSunTimes(data?: { sunrise?: string; sunset?: string } | null): boolean {
+  if (!data) return false;
+  return parseTimeToMinutes(data.sunrise) !== null && parseTimeToMinutes(data.sunset) !== null;
+}
+
+/**
+ * 潅水目安の基準となる日の出・日の入りの取得元を選ぶ。
+ * 日の出・日の入りは同一農場ならどの棟でも同じ値になるため、
+ * センサー故障で "--:--" を返す棟は飛ばして、有効な値を持つ棟を優先順に探す。
+ */
+export function pickSunTimeSource<T extends { sunrise?: string; sunset?: string }>(
+  candidates: (T | undefined | null)[]
+): T | undefined {
+  return candidates.find((c): c is T => hasValidSunTimes(c)) ?? undefined;
+}

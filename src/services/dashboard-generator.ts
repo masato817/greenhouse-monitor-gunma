@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import handlebars from 'handlebars';
 import { EnvironmentData, WateringGuideMark, ThresholdMap } from '../types';
-import { logger, formatJapanese, getEnv } from '../utils';
+import { logger, formatJapanese, getEnv, parseTimeToMinutes, pickSunTimeSource } from '../utils';
 import { GoogleSheetsService } from './sheets';
 import { HistoryAnalyzer } from './history-analyzer';
 
@@ -100,14 +100,8 @@ export class DashboardGenerator {
                 const COEFF_LED = 0.09;
                 if (!lightingStart || !lightingEnd) return 0;
 
-                const parseToMin = (t: string) => {
-                    const parts = t.split(':');
-                    if (parts.length === 2) return parseInt(parts[0]) * 60 + parseInt(parts[1]);
-                    return 0;
-                };
-
-                const s = parseToMin(lightingStart);
-                const e = parseToMin(lightingEnd);
+                const s = parseTimeToMinutes(lightingStart) ?? 0;
+                const e = parseTimeToMinutes(lightingEnd) ?? 0;
                 const currentMin = timestamp.getHours() * 60 + timestamp.getMinutes();
 
                 let durationHour = 0;
@@ -159,7 +153,14 @@ export class DashboardGenerator {
                 start: houses.house1?.lightingStartTime,
                 end: houses.house1?.lightingEndTime
             };
-            const wateringGuide = this.calculateWateringGuide(houses.house2, historyList, h1Config);
+            // 日の出・日の入りは農場内で共通の値。従来は2号棟を基準にしていたが
+            // センサー故障で "--:--" を返すため、3号棟を基準に変更。
+            // 3号棟も取れない場合は 4号 → 2号 の順にフォールバックする。
+            const sunTimeSource = pickSunTimeSource([houses.house3, houses.house4, houses.house2]);
+            if (!sunTimeSource) {
+                logger.warn('静岡: 日の出・日の入りを取得できる棟がないため潅水目安を計算できません');
+            }
+            const wateringGuide = this.calculateWateringGuide(sunTimeSource, historyList, h1Config);
 
             // 潅水目安をスプシに保存
             if (wateringGuide && wateringGuide.times && wateringGuide.times.length > 0) {
@@ -173,7 +174,6 @@ export class DashboardGenerator {
                     targetMJ: t.type === 'start' ? '開始' : `${(index * 1.0 + 2.0).toFixed(1)}`,
                     diff: t.type === 'start' ? null : t.diff,
                 }));
-
 
                 // Calculate Daily Stats for House 1
                 let dailyTotalSolar: number | undefined;
@@ -208,7 +208,6 @@ export class DashboardGenerator {
             }
             const analyzer = new HistoryAnalyzer();
             anomalyPeriods = analyzer.analyze(rawHistoryForAnalyzer, thresholds);
-
 
             const viewData = {
                 updatedAt: formatJapanese(new Date(), 'yy/MM/dd HH:mm'),
@@ -291,46 +290,28 @@ export class DashboardGenerator {
         }
     }
 
-    private calculateWateringGuide(house2Data: EnvironmentData, history: EnvironmentData[], lightingConfig: { start?: string, end?: string } | null = null): any {
-        if (!house2Data || !house2Data.sunrise || !house2Data.sunset) {
+    private calculateWateringGuide(refHouseData: EnvironmentData | undefined, history: EnvironmentData[], lightingConfig: { start?: string, end?: string } | null = null): any {
+        if (!refHouseData || !refHouseData.sunrise || !refHouseData.sunset) {
             return { error: '日の出・日の入データなし' };
         }
 
-        const parseTime = (str: string | undefined): number | null => {
-            if (!str) return null;
-            // Handle full date string from sheets
-            let timeStr = str;
-            if (str.length > 10) {
-                const match = str.match(/(\d{1,2}:\d{2})/);
-                if (match) timeStr = match[1];
-                else {
-                    const d = new Date(str);
-                    if (!isNaN(d.getTime())) {
-                        timeStr = `${d.getHours()}:${d.getMinutes()}`;
-                    }
-                }
-            }
-
-            if (timeStr.indexOf(':') === -1) return null;
-            const parts = timeStr.split(':');
-            return parseInt(parts[0]) * 60 + parseInt(parts[1]);
-        };
-
         const formatTime = (min: number): string => {
+            // 万一 NaN が流れ込んでも "NaN:NaN" を画面に出さないための保険
+            if (!Number.isFinite(min)) return '--:--';
             const h = Math.floor(min / 60);
             const m = min % 60;
             return (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
         };
 
-        const sunriseTime = parseTime(house2Data.sunrise);
-        const sunsetTime = parseTime(house2Data.sunset);
+        const sunriseTime = parseTimeToMinutes(refHouseData.sunrise);
+        const sunsetTime = parseTimeToMinutes(refHouseData.sunset);
 
         if (sunriseTime === null || sunsetTime === null) {
-            return { error: '時間形式エラー', rawSunrise: house2Data.sunrise, rawSunset: house2Data.sunset };
+            return { error: '時間形式エラー', rawSunrise: refHouseData.sunrise, rawSunset: refHouseData.sunset };
         }
 
-        // 以前の "日の出 + 2h" (startTime) ロジックは削除
-        // 終了時間の基準: 日没 - 4時間
+        // 潅水の開始目安: 日の出 + 2時間 / 終了目安: 日没 - 4時間
+        const startTime = sunriseTime + (2 * 60);
         const endTime = sunsetTime - (4 * 60);
         const intervalMJ = 1.0; // 変更: 1.0 MJ刻み
 
@@ -352,8 +333,9 @@ export class DashboardGenerator {
         if (house1History.length === 0) {
             return {
                 error: 'データ待機中',
-                sunrise: house2Data.sunrise,
-                sunset: house2Data.sunset,
+                sunrise: refHouseData.sunrise,
+                sunset: refHouseData.sunset,
+                startTime: formatTime(startTime),
                 endTime: formatTime(endTime)
             };
         }
@@ -367,8 +349,8 @@ export class DashboardGenerator {
         const calculateEffectiveMJ = (solarMJ: number, timestamp: Date): number => {
             let ledMJ = 0;
             if (lightingConfig && lightingConfig.start && lightingConfig.end) {
-                const s = parseTime(lightingConfig.start);
-                const e = parseTime(lightingConfig.end);
+                const s = parseTimeToMinutes(lightingConfig.start);
+                const e = parseTimeToMinutes(lightingConfig.end);
                 if (s !== null && e !== null) {
                     const currentMin = timestamp.getHours() * 60 + timestamp.getMinutes();
                     // Calculate overlapped minutes
@@ -532,13 +514,10 @@ export class DashboardGenerator {
             }
         }
 
-        // 日の出+2時間を計算
-        const startTime = sunriseTime + (2 * 60);
-
         return {
             times: guideTimes,
-            sunrise: house2Data.sunrise,
-            sunset: house2Data.sunset,
+            sunrise: refHouseData.sunrise,
+            sunset: refHouseData.sunset,
             startTime: formatTime(startTime), // 日の出+2時間
             endTime: formatTime(endTime),
             currentStatus: currentStatus,
