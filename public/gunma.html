@@ -30,7 +30,7 @@
             <div class="flex justify-between items-end pb-1">
                 <div class="flex items-center gap-3">
                     <p id="last-updated" class="text-xs text-gray-600 font-mono"
-                        data-updated-at="2026-12-24T03:21:30.992Z">最終 26/12/24 12:21<span id="last-updated-note"></span></p>
+                        data-updated-at="2026-12-24T03:31:30.339Z">最終 26/12/24 12:31<span id="last-updated-note"></span></p>
                     <a href="./index.html" class="text-xs text-blue-600 hover:underline"
                         onclick="try{localStorage.setItem('greenhouse-dashboard-farm','shizuoka');}catch(e){}">▶ 静岡</a>
                 </div>
@@ -39,12 +39,12 @@
                 <div class="flex gap-3 text-sm items-center">
                     <!-- Accumulated Solar (8号 基準) -->
                     <div>
-                        <span class="font-bold text-blue-900">6.3<span
+                        <span class="font-bold text-blue-900">6.6<span
                                 class="text-xs font-normal text-gray-500">MJ</span></span>
                     </div>
                     <!-- 8号 気温 (群馬は外気温センサーなし) -->
                     <div>
-                        <span class="font-bold text-blue-900">21.9<span
+                        <span class="font-bold text-blue-900">22.0<span
                                 class="text-xs font-normal text-gray-500">℃</span></span>
                     </div>
                     <!-- Wind Speed -->
@@ -85,13 +85,13 @@
                             積算日射(MJ)</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">3.0</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs font-bold text-center">
-                            6.3</td>
+                            6.6</td>
                     </tr>
                     <tr>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs whitespace-nowrap">☀️ 日射(W)
                         </td>
-                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">131.0</td>
-                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">612.0</td>
+                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">122.0</td>
+                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">549.0</td>
                     </tr>
                     <tr>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs whitespace-nowrap">☀️ 前日積算(MJ)
@@ -104,10 +104,10 @@
                         </td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
-                            19.9</td>
+                            19.4</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
-                            21.9</td>
+                            22.0</td>
                     </tr>
                     <tr>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs whitespace-nowrap">🌡️ 最高(℃)
@@ -126,7 +126,7 @@
                             湿度(%)</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
-                            76.0</td>
+                            74.5</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
                             85.7</td>
@@ -136,7 +136,7 @@
                             飽差(kPa)</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
-                            4.1</td>
+                            4.3</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
                             2.8</td>
@@ -146,10 +146,10 @@
                         </td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
-                            375</td>
+                            380</td>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-sm font-bold text-center text-blue-900"
                             >
-                            321</td>
+                            319</td>
                     </tr>
                     <tr>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs whitespace-nowrap">📊 24H平均(℃)
@@ -172,8 +172,8 @@
                     <tr>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs whitespace-nowrap">📊 当日昼平均(℃)
                         </td>
-                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">12.9</td>
-                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">13.6</td>
+                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">13.1</td>
+                        <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs text-center">13.9</td>
                     </tr>
                     <tr>
                         <td class="px-0.5 py-1 border-b border-gray-200 bg-white text-xs whitespace-nowrap">📊 夜平均(℃)
@@ -282,9 +282,16 @@
                     </div>
                     <div class="flex flex-col items-center" style="min-width: 42px;">
                         <div
-                            class="bg-white border border-gray-400 bg-gray-100 rounded p-1 text-center w-full">
+                            class="bg-white border border-blue-200 rounded p-1 text-center w-full">
                             <div class="text-[9px] font-mono font-semibold">12:11</div>
-                            <div class="text-[8px] text-gray-700">6.0MJ</div>
+                            <div class="text-[8px] text-gray-500">6.0MJ</div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-center" style="min-width: 42px;">
+                        <div
+                            class="bg-white border border-gray-400 bg-gray-100 rounded p-1 text-center w-full">
+                            <div class="text-[9px] font-mono font-semibold">12:31</div>
+                            <div class="text-[8px] text-gray-700">6.6MJ</div>
                         </div>
                     </div>
                 </div>
